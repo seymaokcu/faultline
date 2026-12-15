@@ -32,6 +32,13 @@ func main() {
 		BandwidthBPS: *bandwidth,
 	}
 
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("Geçersiz ayar:\n%v", err)
+	}
+	if *port < 1 || *port > 65535 {
+		log.Fatalf("Geçersiz ayar: port 1 ile 65535 arasında olmalı: %d", *port)
+	}
+
 	fp, err := proxy.NewFaultProxy(*target, cfg)
 	if err != nil {
 		log.Fatalf("Hedef URL hatalı: %v", err)
@@ -47,8 +54,12 @@ func main() {
 	// Arka planda sunucuyu başlat
 	go func() {
 		fmt.Printf("⚡ FaultLine Proxy çalışıyor: http://localhost%s -> %s\n", addr, *target)
-		fmt.Printf("   Kurallar | Latency: %v | Jitter: %v | Error: %.0f%% | Drop: %.0f%%\n",
-			cfg.BaseLatency, cfg.Jitter, cfg.ErrorRate*100, cfg.DropRate*100)
+		bw := "sınırsız"
+		if cfg.BandwidthBPS > 0 {
+			bw = fmt.Sprintf("%d B/s", cfg.BandwidthBPS)
+		}
+		fmt.Printf("   Kurallar | Latency: %v | Jitter: %v | Error: %.0f%% | Drop: %.0f%% | Bandwidth: %s\n",
+			cfg.BaseLatency, cfg.Jitter, cfg.ErrorRate*100, cfg.DropRate*100, bw)
 		fmt.Println("   (Durdurmak ve raporu görmek için Ctrl+C'ye basın)")
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Sunucu hatası: %v", err)
