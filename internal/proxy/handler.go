@@ -81,7 +81,7 @@ func (sr *statusRecorder) Unwrap() http.ResponseWriter {
 }
 
 func NewFaultProxy(targetURL string, cfg ChaosConfig) (*FaultProxy, error) {
-	parsedURL, err := url.Parse(targetURL)
+	parsedURL, err := ParseTarget(targetURL)
 	if err != nil {
 		return nil, err
 	}
