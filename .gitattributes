@@ -1,0 +1,5 @@
+# Depoda ve çalışma kopyasında her yerde LF satır sonu (gofmt ile uyumlu)
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
