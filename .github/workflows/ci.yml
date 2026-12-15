@@ -23,6 +23,15 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Format
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt ile biçimlendirilmesi gereken dosyalar:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       - name: Build
         run: go build ./...
 
