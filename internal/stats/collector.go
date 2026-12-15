@@ -13,8 +13,41 @@ type Collector struct {
 	passed    int
 	failed    int
 	dropped   int
+	upstream  int
 	latencies []time.Duration
 	startTime time.Time
+}
+
+// Counts, toplayıcının o anki sayaçlarının bir kopyasıdır.
+type Counts struct {
+	Total         int
+	Passed        int
+	Failed        int
+	Dropped       int
+	UpstreamError int
+}
+
+// Snapshot, sayaçların eşzamanlı kullanıma güvenli bir kopyasını döndürür.
+func (c *Collector) Snapshot() Counts {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return Counts{
+		Total:         c.total,
+		Passed:        c.passed,
+		Failed:        c.failed,
+		Dropped:       c.dropped,
+		UpstreamError: c.upstream,
+	}
+}
+
+// RecordUpstreamError, hedef backend'in kendisinin 5xx döndürdüğü
+// (ya da hiç ulaşılamadığı için proxy'nin 502 ürettiği) istekleri kaydeder.
+func (c *Collector) RecordUpstreamError(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.total++
+	c.upstream++
+	c.latencies = append(c.latencies, d)
 }
 
 func NewCollector() *Collector {
@@ -59,6 +92,7 @@ func (c *Collector) PrintReport() {
 	fmt.Printf("Toplam İstek     : %d\n", c.total)
 	fmt.Printf("  ├─ Başarılı    : %d\n", c.passed)
 	fmt.Printf("  ├─ 503 Hata    : %d\n", c.failed)
+	fmt.Printf("  ├─ Backend 5xx : %d\n", c.upstream)
 	fmt.Printf("  └─ Bağlantı Kes: %d\n", c.dropped)
 
 	if len(c.latencies) > 0 {

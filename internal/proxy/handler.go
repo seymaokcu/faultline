@@ -49,6 +49,37 @@ func (tw *throttledResponseWriter) Write(b []byte) (int, error) {
 	return totalWritten, nil
 }
 
+// Unwrap, http.ResponseController'ın alttaki writer'a (Flush, Hijack,
+// deadline'lar) ulaşabilmesini sağlar.
+func (tw *throttledResponseWriter) Unwrap() http.ResponseWriter {
+	return tw.ResponseWriter
+}
+
+// statusRecorder, yanıtın gerçek durum kodunu yakalar; böylece backend'den
+// gelen 5xx yanıtlar "başarılı" olarak sayılmaz.
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (sr *statusRecorder) WriteHeader(code int) {
+	if sr.status == 0 {
+		sr.status = code
+	}
+	sr.ResponseWriter.WriteHeader(code)
+}
+
+func (sr *statusRecorder) Write(b []byte) (int, error) {
+	if sr.status == 0 {
+		sr.status = http.StatusOK
+	}
+	return sr.ResponseWriter.Write(b)
+}
+
+func (sr *statusRecorder) Unwrap() http.ResponseWriter {
+	return sr.ResponseWriter
+}
+
 func NewFaultProxy(targetURL string, cfg ChaosConfig) (*FaultProxy, error) {
 	parsedURL, err := url.Parse(targetURL)
 	if err != nil {
@@ -67,21 +98,27 @@ func (fp *FaultProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 
 	if delay := fp.config.CalculateDelay(); delay > 0 {
-		time.Sleep(delay)
+		timer := time.NewTimer(delay)
+		select {
+		case <-timer.C:
+		case <-r.Context().Done():
+			timer.Stop()
+			log.Printf("[CANCEL] %s %s -> İstemci gecikme sırasında vazgeçti (%v)", r.Method, r.URL.Path, time.Since(start))
+			return
+		}
 	}
 
 	if fp.config.ShouldDrop() {
 		elapsed := time.Since(start)
 		fp.Collector.RecordDrop(elapsed)
 		log.Printf("[DROP] %s %s -> TCP bağlantısı aniden kesildi (%v)", r.Method, r.URL.Path, elapsed)
-		if hj, ok := w.(http.Hijacker); ok {
-			conn, _, err := hj.Hijack()
-			if err == nil {
-				_ = conn.Close()
-				return
-			}
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			_ = conn.Close()
+			return
 		}
-		return
+		// Hijack desteklenmiyorsa (ör. HTTP/2) net/http'nin standart yolu:
+		// ErrAbortHandler ile panic, yanıt göndermeden bağlantıyı/akışı keser.
+		panic(http.ErrAbortHandler)
 	}
 
 	if fp.config.ShouldFail() {
@@ -99,9 +136,16 @@ func (fp *FaultProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			bytesPerSec:    fp.config.BandwidthBPS,
 		}
 	}
+	rec := &statusRecorder{ResponseWriter: writer}
 
-	fp.proxy.ServeHTTP(writer, r)
+	fp.proxy.ServeHTTP(rec, r)
 	elapsed := time.Since(start)
+
+	if rec.status >= http.StatusInternalServerError {
+		fp.Collector.RecordUpstreamError(elapsed)
+		log.Printf("[UPSTREAM] %s %s -> Backend %d döndürdü (%v)", r.Method, r.URL.Path, rec.status, elapsed)
+		return
+	}
 	fp.Collector.RecordPass(elapsed)
-	log.Printf("[PASS] %s %s -> Hedefe iletildi (%v)", r.Method, r.URL.Path, elapsed)
+	log.Printf("[PASS] %s %s -> Hedefe iletildi, %d (%v)", r.Method, r.URL.Path, rec.status, elapsed)
 }
