@@ -50,7 +50,7 @@ func (tw *throttledResponseWriter) Write(b []byte) (int, error) {
 }
 
 func NewFaultProxy(targetURL string, cfg ChaosConfig) (*FaultProxy, error) {
-	parsedURL, err := url.Parse(targetURL)
+	parsedURL, err := ParseTarget(targetURL)
 	if err != nil {
 		return nil, err
 	}
