@@ -1,3 +1,13 @@
+# Derlenmiş binary'ler
+/faultline
 *.exe
+
+# Go test çıktıları
 *.test
 *.out
+coverage.*
+
+# Editör / OS
+.idea/
+.vscode/
+.DS_Store
