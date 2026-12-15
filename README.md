@@ -112,8 +112,9 @@ FaultLine `Ctrl+C` ile kapatıldığında şuna benzer bir özet yazdırır:
 ==================================================
 Çalışma Süresi   : 1m12.345s
 Toplam İstek     : 250
-  ├─ Başarılı    : 198
+  ├─ Başarılı    : 194
   ├─ 503 Hata    : 39
+  ├─ Backend 5xx : 4
   └─ Bağlantı Kes: 13
 --------------------------------------------------
 Gecikme (P50)    : 412ms
@@ -121,6 +122,10 @@ Gecikme (P95)    : 1.38s
 Gecikme (P99)    : 1.71s
 ==================================================
 ```
+
+- **503 Hata:** FaultLine'ın `-error-rate` ile kendisinin ürettiği hatalar.
+- **Backend 5xx:** Hedefe iletilen ama backend'in 5xx döndürdüğü (ya da backend'e ulaşılamadığı için 502 alan) istekler. Bunlar "Başarılı" sayılmaz.
+- Gecikme sırasında istemcinin vazgeçtiği istekler backend'e iletilmez ve rapora dahil edilmez; logda `[CANCEL]` olarak görünür.
 
 Gecikme değerleri, isteğin proxy'ye ulaşmasından FaultLine'ın onu tamamlamasına kadar geçen süredir.
 
